@@ -50,7 +50,8 @@ const providers = [
     category: "Phát hành thẻ Visa/Mastercard qua API",
     docs: "https://docs.nium.com/docs/cards",
     eligibility: "Cần hợp đồng chương trình phát hành, khu vực được duyệt, KYC/KYB, funding account và cardProductId do Nium cấp. Chưa thể phát hành thẻ thật nếu thiếu cấu hình và phê duyệt.",
-    ready: cardIssuerConfigured,
+    ready: false,
+    configured: cardIssuerConfigured,
     credentials: ["NIUM_API_BASE", "NIUM_API_TOKEN", "NIUM_CLIENT_HASH_ID", "NIUM_CUSTOMER_HASH_ID", "NIUM_WALLET_HASH_ID", "NIUM_CARD_PRODUCT_ID"],
     approvalRequired: ["NIUM_PROGRAM_APPROVED=true", "NIUM_CARD_ADAPTER_VERIFIED=true"],
     availableInVietnam: "subject_to_issuer_approval"
@@ -86,14 +87,14 @@ app.get("/api/providers", (_req, res) => {
   res.json({
     discovery: "curated_registry",
     checkedAt: new Date().toISOString(),
-    providers: providers.map(({ id, name, category, docs, eligibility, ready, credentials, availableInVietnam }) => ({
-      id, name, category, docs, eligibility, ready, missingCredentials: credentials.filter(key => !process.env[key]), availableInVietnam
+    providers: providers.map(({ id, name, category, docs, eligibility, ready, configured, credentials, availableInVietnam }) => ({
+      id, name, category, docs, eligibility, ready, configured, missingCredentials: credentials.filter(key => !process.env[key]), availableInVietnam
     }))
   });
 });
 
 app.get("/api/cards/status", (_req, res) => {
-  res.json({ provider: "nium", ready: cardIssuerConfigured, message: cardIssuerConfigured ? "Issuer program and adapter verification flags are present; issuance remains disabled until the issuer-specific secure card-data flow is implemented." : "Missing issuer credentials, explicit program approval, or verified adapter. Card issuance is disabled." });
+  res.json({ provider: "nium", ready: false, configured: cardIssuerConfigured, message: "Card issuance is disabled: the issuer-specific Add Card V2 integration and approved secure card-data retrieval flow have not been implemented and validated." });
 });
 
 app.post("/api/cards", async (req, res) => {
