@@ -41,9 +41,42 @@ await pool.query("ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_status
 await pool.query("ALTER TABLE accounts ADD CONSTRAINT accounts_status_check CHECK (status IN ('pending','verification_required','payment_required','plus_active','inactive'))");
 await pool.query("ALTER TABLE accounts ALTER COLUMN status SET DEFAULT 'pending'");
 
+const providers = [
+  {
+    id: "airwallex_issuing",
+    name: "Airwallex Issuing",
+    category: "Phát hành thẻ ảo qua API",
+    docs: "https://www.airwallex.com/docs/issuing/get-started/create-cards",
+    eligibility: "API phát hành thẻ cần được bật riêng, tài khoản doanh nghiệp đã onboarding và có số dư. Airwallex ghi Issuing tại Việt Nam là Coming Soon; không thể mặc định cấp thẻ cho doanh nghiệp đăng ký tại Việt Nam.",
+    ready: Boolean(process.env.AIRWALLEX_CLIENT_ID && process.env.AIRWALLEX_API_KEY),
+    credentials: ["AIRWALLEX_CLIENT_ID", "AIRWALLEX_API_KEY"],
+    availableInVietnam: false
+  },
+  {
+    id: "momo_merchant",
+    name: "MoMo Merchant API",
+    category: "Cổng thanh toán merchant",
+    docs: "https://developers.momo.vn/v3/vi/docs/payment/api/payment-api/init/",
+    eligibility: "Dành cho merchant được MoMo phê duyệt. API tạo thanh toán cho giao dịch của merchant; không phải API nạp tiền vào ChatGPT hoặc phương thức để tự thanh toán checkout của OpenAI.",
+    ready: Boolean(process.env.MOMO_PARTNER_CODE && process.env.MOMO_ACCESS_KEY && process.env.MOMO_SECRET_KEY),
+    credentials: ["MOMO_PARTNER_CODE", "MOMO_ACCESS_KEY", "MOMO_SECRET_KEY"],
+    availableInVietnam: true
+  }
+];
+
 app.get("/api/health", async (_req, res) => {
   try { await pool.query("SELECT 1"); res.json({ ok: true, database: "connected" }); }
   catch { res.status(503).json({ ok: false, database: "disconnected" }); }
+});
+
+app.get("/api/providers", (_req, res) => {
+  res.json({
+    discovery: "curated_registry",
+    checkedAt: new Date().toISOString(),
+    providers: providers.map(({ id, name, category, docs, eligibility, ready, credentials, availableInVietnam }) => ({
+      id, name, category, docs, eligibility, ready, missingCredentials: credentials.filter(key => !process.env[key]), availableInVietnam
+    }))
+  });
 });
 
 app.get("/api/accounts", async (_req, res) => {
