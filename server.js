@@ -16,6 +16,11 @@ app.use(helmet({ contentSecurityPolicy: false }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
+app.get("/api/health", async (_req, res) => {
+  try { await pool.query("SELECT 1"); res.json({ ok: true, database: "connected" }); }
+  catch { res.status(503).json({ ok: false, database: "disconnected" }); }
+});
+
 app.use("/api", (req, res, next) => {
   if (!adminKey) return res.status(503).json({ error: "Server chưa cấu hình ADMIN_API_KEY." });
   const supplied = req.get("x-admin-key") || "";
@@ -78,11 +83,6 @@ const providers = [
   }
 ];
 
-app.get("/api/health", async (_req, res) => {
-  try { await pool.query("SELECT 1"); res.json({ ok: true, database: "connected" }); }
-  catch { res.status(503).json({ ok: false, database: "disconnected" }); }
-});
-
 app.get("/api/providers", (_req, res) => {
   res.json({
     discovery: "curated_registry",
@@ -113,7 +113,9 @@ app.post("/api/accounts", async (req, res) => {
   const recordEmail = generated
     ? `eri-${crypto.randomBytes(6).toString("hex")}@record.invalid`
     : String(email).trim().toLowerCase();
-  if (!generated && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recordEmail)) return res.status(400).json({ error: "Email không hợp lệ." });
+  const emailParts = recordEmail.split("@");
+  const invalidEmail = emailParts.length !== 2 || !emailParts[0] || !emailParts[1] || !emailParts[1].includes(".") || recordEmail.split("").some(ch => ch.charCodeAt(0) <= 32);
+  if (!generated && invalidEmail) return res.status(400).json({ error: "Email không hợp lệ." });
   try {
     const { rows } = await pool.query(
       "INSERT INTO accounts(email,plan,status,source,notes) VALUES($1,'unknown',$4,$2,$3) RETURNING id,email,plan,status,source,notes,created_at,updated_at",
