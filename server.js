@@ -41,7 +41,7 @@ await pool.query("ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_status
 await pool.query("ALTER TABLE accounts ADD CONSTRAINT accounts_status_check CHECK (status IN ('pending','signup_started','signup_completed','verification_required','payment_pending','payment_required','plus_active','inactive'))");
 await pool.query("ALTER TABLE accounts ALTER COLUMN status SET DEFAULT 'pending'");
 
-const cardIssuerConfigured = Boolean(process.env.NIUM_API_BASE && process.env.NIUM_API_TOKEN && process.env.NIUM_CLIENT_HASH_ID && process.env.NIUM_CUSTOMER_HASH_ID && process.env.NIUM_WALLET_HASH_ID && process.env.NIUM_CARD_PRODUCT_ID);
+const cardIssuerConfigured = Boolean(process.env.NIUM_API_BASE && process.env.NIUM_API_TOKEN && process.env.NIUM_CLIENT_HASH_ID && process.env.NIUM_CUSTOMER_HASH_ID && process.env.NIUM_WALLET_HASH_ID && process.env.NIUM_CARD_PRODUCT_ID && process.env.NIUM_PROGRAM_APPROVED === "true" && process.env.NIUM_CARD_ADAPTER_VERIFIED === "true");
 
 const providers = [
   {
@@ -52,6 +52,7 @@ const providers = [
     eligibility: "Cần hợp đồng chương trình phát hành, khu vực được duyệt, KYC/KYB, funding account và cardProductId do Nium cấp. Chưa thể phát hành thẻ thật nếu thiếu cấu hình và phê duyệt.",
     ready: cardIssuerConfigured,
     credentials: ["NIUM_API_BASE", "NIUM_API_TOKEN", "NIUM_CLIENT_HASH_ID", "NIUM_CUSTOMER_HASH_ID", "NIUM_WALLET_HASH_ID", "NIUM_CARD_PRODUCT_ID"],
+    approvalRequired: ["NIUM_PROGRAM_APPROVED=true", "NIUM_CARD_ADAPTER_VERIFIED=true"],
     availableInVietnam: "subject_to_issuer_approval"
   },
   {
@@ -92,7 +93,7 @@ app.get("/api/providers", (_req, res) => {
 });
 
 app.get("/api/cards/status", (_req, res) => {
-  res.json({ provider: "nium", ready: cardIssuerConfigured, message: cardIssuerConfigured ? "Issuer credentials configured; program approval and endpoint validation still required." : "Nium issuer credentials and approved program configuration are missing." });
+  res.json({ provider: "nium", ready: cardIssuerConfigured, message: cardIssuerConfigured ? "Issuer program and adapter verification flags are present; issuance remains disabled until the issuer-specific secure card-data flow is implemented." : "Missing issuer credentials, explicit program approval, or verified adapter. Card issuance is disabled." });
 });
 
 app.post("/api/cards", async (req, res) => {
