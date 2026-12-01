@@ -93,8 +93,8 @@ app.post("/api/accounts", async (req, res) => {
   if (!generated && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recordEmail)) return res.status(400).json({ error: "Email không hợp lệ." });
   try {
     const { rows } = await pool.query(
-      "INSERT INTO accounts(email,plan,status,source,notes) VALUES($1,'unknown','pending',$2,$3) RETURNING id,email,plan,status,source,notes,created_at,updated_at",
-      [recordEmail,generated ? "generated_record" : "manual",String(notes).slice(0,1000)]
+      "INSERT INTO accounts(email,plan,status,source,notes) VALUES($1,'unknown',$4,$2,$3) RETURNING id,email,plan,status,source,notes,created_at,updated_at",
+      [recordEmail,generated ? "official_signup_workflow" : "manual",String(notes).slice(0,1000),generated ? "signup_started" : "pending"]
     );
     res.status(201).json(rows[0]);
   } catch (e) {
