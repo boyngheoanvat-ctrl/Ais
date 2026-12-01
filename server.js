@@ -29,14 +29,17 @@ await pool.query(`
   CREATE TABLE IF NOT EXISTS accounts (
     id BIGSERIAL PRIMARY KEY,
     email TEXT NOT NULL UNIQUE,
-    plan TEXT NOT NULL CHECK (plan IN ('free','plus','unknown')),
-    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive','pending')),
+    plan TEXT NOT NULL DEFAULT 'unknown' CHECK (plan IN ('free','plus','unknown')),
+    status TEXT NOT NULL DEFAULT 'pending',
     source TEXT NOT NULL DEFAULT 'manual',
     notes TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )
 `);
+await pool.query("ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_status_check");
+await pool.query("ALTER TABLE accounts ADD CONSTRAINT accounts_status_check CHECK (status IN ('pending','verification_required','payment_required','plus_active','inactive'))");
+await pool.query("ALTER TABLE accounts ALTER COLUMN status SET DEFAULT 'pending'");
 
 app.get("/api/health", async (_req, res) => {
   try { await pool.query("SELECT 1"); res.json({ ok: true, database: "connected" }); }
@@ -49,28 +52,28 @@ app.get("/api/accounts", async (_req, res) => {
 });
 
 app.post("/api/accounts", async (req, res) => {
-  const { email, plan = "unknown", status = "active", source = "manual", notes = "" } = req.body || {};
-  if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "Email không hợp lệ." });
-  if (!["free","plus","unknown"].includes(plan) || !["active","inactive","pending"].includes(status)) return res.status(400).json({ error: "Plan hoặc status không hợp lệ." });
+  const { email, notes = "" } = req.body || {};
+  if (typeof email !== "string" || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return res.status(400).json({ error: "Email không hợp lệ." });
   try {
     const { rows } = await pool.query(
-      "INSERT INTO accounts(email,plan,status,source,notes) VALUES($1,$2,$3,$4,$5) RETURNING id,email,plan,status,source,notes,created_at,updated_at",
-      [email.trim().toLowerCase(),plan,status,String(source).slice(0,80),String(notes).slice(0,1000)]
+      "INSERT INTO accounts(email,plan,status,source,notes) VALUES($1,'unknown','pending','official_signup',$2) RETURNING id,email,plan,status,source,notes,created_at,updated_at",
+      [email.trim().toLowerCase(),String(notes).slice(0,1000)]
     );
     res.status(201).json(rows[0]);
   } catch (e) {
-    if (e.code === "23505") return res.status(409).json({ error: "Email đã tồn tại." });
+    if (e.code === "23505") return res.status(409).json({ error: "Email đã có trong danh sách." });
     res.status(500).json({ error: "Không thể lưu bản ghi." });
   }
 });
 
 app.patch("/api/accounts/:id", async (req, res) => {
-  const { plan, status, notes } = req.body || {};
-  if (plan !== undefined && !["free","plus","unknown"].includes(plan)) return res.status(400).json({ error: "Plan không hợp lệ." });
-  if (status !== undefined && !["active","inactive","pending"].includes(status)) return res.status(400).json({ error: "Status không hợp lệ." });
+  const { status, notes } = req.body || {};
+  const allowed = ["pending","verification_required","payment_required","plus_active","inactive"];
+  if (status !== undefined && !allowed.includes(status)) return res.status(400).json({ error: "Trạng thái không hợp lệ." });
+  const nextPlan = status === "plus_active" ? "plus" : null;
   const { rows } = await pool.query(
     "UPDATE accounts SET plan=COALESCE($1,plan),status=COALESCE($2,status),notes=COALESCE($3,notes),updated_at=NOW() WHERE id=$4 RETURNING id,email,plan,status,source,notes,created_at,updated_at",
-    [plan ?? null,status ?? null,notes === undefined ? null : String(notes).slice(0,1000),req.params.id]
+    [nextPlan,status ?? null,notes === undefined ? null : String(notes).slice(0,1000),req.params.id]
   );
   if (!rows[0]) return res.status(404).json({ error: "Không tìm thấy bản ghi." });
   res.json(rows[0]);
