@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ERI | Account Manager</title>
+<style>
+:root{color-scheme:dark;--bg:#080d18;--panel:#111b2d;--line:#25334c;--green:#10d9a0;--muted:#91a3bd}
+*{box-sizing:border-box}body{margin:0;padding:20px;background:var(--bg);color:#eaf0ff;font:15px Arial,sans-serif}.container{max-width:1050px;margin:auto}.header{text-align:center;padding:28px 10px}.header h1{color:var(--green)}.panel{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:20px;margin-bottom:16px}label{display:block;color:#aebdd4;margin:0 0 7px}input,select{width:100%;padding:12px;border-radius:8px;border:1px solid #35435d;background:#091222;color:white;margin-bottom:13px}button{border:0;border-radius:8px;padding:12px 16px;background:#10b981;color:#06130f;font-weight:bold;cursor:pointer}.secondary{background:#263751;color:white}.danger{background:#9d3445;color:white}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.stat{background:#0b1525;padding:17px;border-radius:10px;text-align:center}.stat strong{display:block;font-size:25px;color:var(--green)}.stat span{font-size:12px;color:var(--muted)}.formgrid{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px}th,td{padding:12px;text-align:left;border-bottom:1px solid #27354b;font-size:13px}th{color:var(--green)}.muted{color:var(--muted)}.status{padding:4px 8px;border-radius:20px;background:#194b3c;color:#65e9b7}.toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.toolbar input{max-width:260px;margin:0}.notice{color:#f5c66a;font-size:12px}@media(max-width:650px){.grid,.formgrid{grid-template-columns:1fr}.header h1{font-size:23px}}
+</style>
+</head>
+<body><main class="container">
+<header class="header"><h1>ERI ACCOUNT MANAGER</h1><p class="muted">Quản lý bản ghi tài khoản · PostgreSQL</p><p class="notice">Plan là dữ liệu quản trị nhập thủ công, không phải xác minh thuê bao từ OpenAI.</p></header>
+<section class="panel"><h3>Kết nối quản trị</h3><label>Admin API Key</label><input id="key" type="password" autocomplete="off" placeholder="Nhập ADMIN_API_KEY"><div class="toolbar"><button id="connect">Kết nối</button><span id="connection" class="muted">Chưa kết nối</span></div></section>
+<section class="panel"><h3>Thêm tài khoản</h3><div class="formgrid"><div><label>Email</label><input id="email" type="email" placeholder="name@example.com"></div><div><label>Plan</label><select id="plan"><option value="unknown">Chưa rõ</option><option value="free">Free</option><option value="plus">Plus</option></select></div><div><label>Trạng thái</label><select id="status"><option value="active">Active</option><option value="pending">Pending</option><option value="inactive">Inactive</option></select></div></div><label>Ghi chú</label><input id="notes" placeholder="Ghi chú tùy chọn"><div class="toolbar"><button id="add">＋ Thêm bản ghi</button><button class="secondary" id="export">Export CSV</button><button class="secondary" id="refresh">Làm mới</button></div></section>
+<section class="panel"><h3>Dashboard</h3><div class="grid"><div class="stat"><strong id="total">0</strong><span>TỔNG BẢN GHI</span></div><div class="stat"><strong id="plus">0</strong><span>PLUS</span></div><div class="stat"><strong id="free">0</strong><span>FREE</span></div></div></section>
+<section class="panel"><div class="toolbar" style="justify-content:space-between"><h3>Account Database</h3><input id="filter" placeholder="Tìm email..."></div><div class="table-wrap"><table><thead><tr><th>ID</th><th>Email</th><th>Plan</th><th>Status</th><th>Ngày tạo</th><th></th></tr></thead><tbody id="rows"><tr><td colspan="6" class="muted">Chưa tải dữ liệu</td></tr></tbody></table></div></section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);let records=[];let apiKey="";
+async function api(path,options={}){const r=await fetch("/api"+path,{...options,headers:{"Content-Type":"application/json","x-admin-key":apiKey,...options.headers}});if(!r.ok){let e={};try{e=await r.json()}catch{}throw Error(e.error||"HTTP "+r.status)}return r.status===204?null:r.json()}
+function draw(){const q=$("filter").value.toLowerCase();const list=records.filter(x=>x.email.toLowerCase().includes(q));$("total").textContent=records.length;$("plus").textContent=records.filter(x=>x.plan==="plus").length;$("free").textContent=records.filter(x=>x.plan==="free").length;$("rows").innerHTML=list.length?list.map(x=>'<tr><td>'+x.id+'</td><td>'+esc(x.email)+'</td><td>'+esc(x.plan.toUpperCase())+'</td><td><span class="status">'+esc(x.status)+'</span></td><td>'+new Date(x.created_at).toLocaleString("vi-VN")+'</td><td><button class="danger" data-delete="'+x.id+'">Xóa</button></td></tr>').join(""):'<tr><td colspan="6" class="muted">Không có dữ liệu</td></tr>'}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+async function load(){records=await api("/accounts");draw()}
+$("connect").onclick=async()=>{apiKey=$("key").value.trim();try{await load();$("connection").textContent="Đã kết nối";}catch(e){$("connection").textContent=e.message;apiKey=""}};
+$("add").onclick=async()=>{try{await api("/accounts",{method:"POST",body:JSON.stringify({email:$("email").value,plan:$("plan").value,status:$("status").value,notes:$("notes").value})});$("email").value="";$("notes").value="";await load()}catch(e){alert(e.message)}};
+$("refresh").onclick=()=>load().catch(e=>alert(e.message));$("filter").oninput=draw;
+$("rows").onclick=async e=>{const id=e.target.dataset.delete;if(!id)return;if(!confirm("Xóa bản ghi #"+id+"?"))return;try{await api("/accounts/"+id,{method:"DELETE"});await load()}catch(err){alert(err.message)}};
+$("export").onclick=()=>{const cols=["id","email","plan","status","source","notes","created_at"];const csv=[cols,...records.map(r=>cols.map(k=>r[k]??""))].map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\r\n");const url=URL.createObjectURL(new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="eri-accounts.csv";a.click();URL.revokeObjectURL(url)};
+</script></body></html>
