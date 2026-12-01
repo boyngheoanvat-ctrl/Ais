@@ -38,7 +38,7 @@ await pool.query(`
   )
 `);
 await pool.query("ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_status_check");
-await pool.query("ALTER TABLE accounts ADD CONSTRAINT accounts_status_check CHECK (status IN ('pending','verification_required','payment_required','plus_active','inactive'))");
+await pool.query("ALTER TABLE accounts ADD CONSTRAINT accounts_status_check CHECK (status IN ('pending','signup_started','signup_completed','verification_required','payment_pending','payment_required','plus_active','inactive'))");
 await pool.query("ALTER TABLE accounts ALTER COLUMN status SET DEFAULT 'pending'");
 
 const providers = [
@@ -105,7 +105,7 @@ app.post("/api/accounts", async (req, res) => {
 
 app.patch("/api/accounts/:id", async (req, res) => {
   const { status, notes } = req.body || {};
-  const allowed = ["pending","verification_required","payment_required","plus_active","inactive"];
+  const allowed = ["pending","signup_started","signup_completed","verification_required","payment_pending","payment_required","plus_active","inactive"];
   if (status !== undefined && !allowed.includes(status)) return res.status(400).json({ error: "Trạng thái không hợp lệ." });
   const nextPlan = status === "plus_active" ? "plus" : null;
   const { rows } = await pool.query(
