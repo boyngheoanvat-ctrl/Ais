@@ -102,6 +102,39 @@ app.post("/api/cards", async (req, res) => {
   return res.status(501).json({ error: "Cấu hình đã đủ biến môi trường nhưng adapter phát hành chưa được xác thực với endpoint và hợp đồng API riêng của chương trình Nium. Không tạo thẻ cho tới khi xác minh." });
 });
 
+app.get("/api/backup", async (_req, res) => {
+  const { rows } = await pool.query("SELECT id,email,plan,status,source,notes,created_at,updated_at FROM accounts ORDER BY id ASC");
+  res.setHeader("Content-Disposition", 'attachment; filename="eri-account-backup.json"');
+  res.json({ schemaVersion: 1, exportedAt: new Date().toISOString(), accounts: rows });
+});
+
+app.post("/api/backup/restore", async (req, res) => {
+  const accounts = req.body?.accounts;
+  if (!Array.isArray(accounts) || accounts.length > 2000) return res.status(400).json({ error: "Tệp sao lưu không hợp lệ hoặc vượt quá 2000 hồ sơ." });
+  const plans = new Set(["free", "plus", "unknown"]);
+  const statuses = new Set(["pending","signup_started","signup_completed","verification_required","payment_pending","payment_required","plus_active","inactive"]);
+  const client = await pool.connect();
+  let restored = 0;
+  try {
+    await client.query("BEGIN");
+    for (const item of accounts) {
+      if (!item || typeof item.email !== "string" || !item.email || !plans.has(item.plan) || !statuses.has(item.status)) continue;
+      const result = await client.query(
+        "INSERT INTO accounts(email,plan,status,source,notes) VALUES($1,$2,$3,$4,$5) ON CONFLICT(email) DO NOTHING",
+        [item.email.slice(0,320), item.plan, item.status, String(item.source || "backup").slice(0,80), String(item.notes || "").slice(0,1000)]
+      );
+      restored += result.rowCount;
+    }
+    await client.query("COMMIT");
+    res.json({ ok: true, restored, skipped: accounts.length - restored });
+  } catch {
+    await client.query("ROLLBACK");
+    res.status(500).json({ error: "Không thể khôi phục bản sao lưu." });
+  } finally {
+    client.release();
+  }
+});
+
 app.get("/api/accounts", async (_req, res) => {
   const { rows } = await pool.query("SELECT id,email,plan,status,source,notes,created_at,updated_at FROM accounts ORDER BY id DESC LIMIT 2000");
   res.json(rows);
