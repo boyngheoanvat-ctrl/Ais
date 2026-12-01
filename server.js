@@ -86,11 +86,15 @@ app.get("/api/accounts", async (_req, res) => {
 
 app.post("/api/accounts", async (req, res) => {
   const { email, notes = "" } = req.body || {};
-  if (typeof email !== "string" || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return res.status(400).json({ error: "Email không hợp lệ." });
+  const generated = !email;
+  const recordEmail = generated
+    ? `eri-${crypto.randomBytes(6).toString("hex")}@record.invalid`
+    : String(email).trim().toLowerCase();
+  if (!generated && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recordEmail)) return res.status(400).json({ error: "Email không hợp lệ." });
   try {
     const { rows } = await pool.query(
-      "INSERT INTO accounts(email,plan,status,source,notes) VALUES($1,'unknown','pending','official_signup',$2) RETURNING id,email,plan,status,source,notes,created_at,updated_at",
-      [email.trim().toLowerCase(),String(notes).slice(0,1000)]
+      "INSERT INTO accounts(email,plan,status,source,notes) VALUES($1,'unknown','pending',$2,$3) RETURNING id,email,plan,status,source,notes,created_at,updated_at",
+      [recordEmail,generated ? "generated_record" : "manual",String(notes).slice(0,1000)]
     );
     res.status(201).json(rows[0]);
   } catch (e) {
