@@ -1,8 +1,16 @@
+databases:
+  - name: eri-account-db
+    databaseName: eri_account_db
+    user: eri_account_db_user
+    plan: free
+    region: singapore
+
 services:
   - type: web
     name: eri-account-manager
     runtime: node
-    plan: starter
+    plan: free
+    region: singapore
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /
@@ -10,6 +18,8 @@ services:
       - key: NODE_VERSION
         value: "20"
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: eri-account-db
+          property: connectionString
       - key: ADMIN_API_KEY
         generateValue: true
