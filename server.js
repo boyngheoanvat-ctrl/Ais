@@ -41,7 +41,19 @@ await pool.query("ALTER TABLE accounts DROP CONSTRAINT IF EXISTS accounts_status
 await pool.query("ALTER TABLE accounts ADD CONSTRAINT accounts_status_check CHECK (status IN ('pending','signup_started','signup_completed','verification_required','payment_pending','payment_required','plus_active','inactive'))");
 await pool.query("ALTER TABLE accounts ALTER COLUMN status SET DEFAULT 'pending'");
 
+const cardIssuerConfigured = Boolean(process.env.NIUM_API_BASE && process.env.NIUM_API_TOKEN && process.env.NIUM_CLIENT_HASH_ID && process.env.NIUM_CUSTOMER_HASH_ID && process.env.NIUM_WALLET_HASH_ID && process.env.NIUM_CARD_PRODUCT_ID);
+
 const providers = [
+  {
+    id: "nium_cards",
+    name: "Nium Virtual Cards",
+    category: "Phát hành thẻ Visa/Mastercard qua API",
+    docs: "https://docs.nium.com/docs/cards",
+    eligibility: "Cần hợp đồng chương trình phát hành, khu vực được duyệt, KYC/KYB, funding account và cardProductId do Nium cấp. Chưa thể phát hành thẻ thật nếu thiếu cấu hình và phê duyệt.",
+    ready: cardIssuerConfigured,
+    credentials: ["NIUM_API_BASE", "NIUM_API_TOKEN", "NIUM_CLIENT_HASH_ID", "NIUM_CUSTOMER_HASH_ID", "NIUM_WALLET_HASH_ID", "NIUM_CARD_PRODUCT_ID"],
+    availableInVietnam: "subject_to_issuer_approval"
+  },
   {
     id: "airwallex_issuing",
     name: "Airwallex Issuing",
@@ -77,6 +89,15 @@ app.get("/api/providers", (_req, res) => {
       id, name, category, docs, eligibility, ready, missingCredentials: credentials.filter(key => !process.env[key]), availableInVietnam
     }))
   });
+});
+
+app.get("/api/cards/status", (_req, res) => {
+  res.json({ provider: "nium", ready: cardIssuerConfigured, message: cardIssuerConfigured ? "Issuer credentials configured; program approval and endpoint validation still required." : "Nium issuer credentials and approved program configuration are missing." });
+});
+
+app.post("/api/cards", async (req, res) => {
+  if (!cardIssuerConfigured) return res.status(503).json({ error: "Nium chưa cấp quyền chương trình phát hành hoặc Render chưa có đủ cấu hình API. Chưa thể tạo thẻ thật." });
+  return res.status(501).json({ error: "Cấu hình đã đủ biến môi trường nhưng adapter phát hành chưa được xác thực với endpoint và hợp đồng API riêng của chương trình Nium. Không tạo thẻ cho tới khi xác minh." });
 });
 
 app.get("/api/accounts", async (_req, res) => {
